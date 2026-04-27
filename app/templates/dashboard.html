@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Метеоданные по станциям</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background: #f5f5f5;
+            color: #222;
+        }
+
+        h1 {
+            margin-bottom: 12px;
+        }
+
+        .toolbar {
+            margin-bottom: 16px;
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        input[type="date"], button {
+            padding: 8px 10px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            background: white;
+        }
+
+        .hour-buttons {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .hour-btn {
+            padding: 8px 10px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            background: white;
+            cursor: pointer;
+        }
+
+        .hour-btn.active {
+            background: #2d6cdf;
+            color: white;
+            border-color: #2d6cdf;
+        }
+
+        .hour-btn.disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .panel {
+            background: white;
+            border-radius: 10px;
+            padding: 12px;
+            border: 1px solid #ddd;
+            margin-bottom: 16px;
+        }
+
+        .caption {
+            margin-bottom: 12px;
+            font-weight: bold;
+        }
+
+        .table-wrap {
+            overflow-x: auto;
+            max-height: 70vh;
+            overflow-y: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            border-bottom: 1px solid #e5e5e5;
+            padding: 8px;
+            text-align: left;
+            white-space: nowrap;
+            font-size: 14px;
+        }
+
+        th {
+            background: #fafafa;
+            position: sticky;
+            top: 0;
+            z-index: 1;
+        }
+
+        .ok {
+            color: green;
+            font-weight: bold;
+        }
+
+        .error {
+            color: red;
+            font-weight: bold;
+        }
+
+        .empty {
+            color: #666;
+            font-style: italic;
+        }
+
+        pre {
+            background: #111;
+            color: #eee;
+            padding: 12px;
+            border-radius: 8px;
+            overflow-x: auto;
+            white-space: pre-wrap;
+            word-break: break-word;
+            font-size: 13px;
+            line-height: 1.4;
+        }
+
+        .detail-grid {
+            display: grid;
+            grid-template-columns: 180px 1fr;
+            gap: 8px 12px;
+            margin-bottom: 16px;
+        }
+
+        .label {
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <h1>Метеоданные по станциям</h1>
+
+   <div class="toolbar">
+    <button type="button" onclick="downloadWord()">Скачать Word</button>
+
+    <label for="date-picker">Дата:</label>
+    <input type="date" id="date-picker">
+
+    <div id="hour-buttons" class="hour-buttons"></div>
+
+    <button onclick="loadReports()">Показать</button>
+</div>
+
+    <div class="panel">
+        <div id="caption" class="caption">Загрузка...</div>
+
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Станция</th>
+                        <th>T ср, °C</th>
+                        <th>Tmin, °C</th>
+                        <th>Tmax, °C</th>
+                        <th>Точка росы, °C</th>
+                        <th>Влажн., %</th>
+                        <th>Давление</th>
+                        <th>Ветер</th>
+                        <th>Обл.</th>
+                        <th>Осадки</th>
+                        <th>Снежн. покр.</th>
+                        <th>Статус</th>
+                        <th>Подробнее</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div id="details-summary" class="empty">Выбери запись, чтобы посмотреть детали.</div>
+
+        <div id="details-content" style="display:none;">
+            <div class="detail-grid">
+                <div class="label">ID</div>
+                <div id="d-id"></div>
+
+                <div class="label">Станция</div>
+                <div id="d-station"></div>
+
+                <div class="label">Наблюдение</div>
+                <div id="d-observation"></div>
+
+                <div class="label">Статус</div>
+                <div id="d-status"></div>
+
+                <div class="label">Ошибка</div>
+                <div id="d-error"></div>
+            </div>
+
+            <h3>Сырой SYNOP</h3>
+            <pre id="d-raw"></pre>
+
+            <h3>Полный decoded_json</h3>
+            <pre id="d-json"></pre>
+        </div>
+    </div>
+
+    <script>
+        let selectedHour = null;
+function downloadWord() {
+    const selectedDate = document.getElementById("date-picker").value;
+
+    let url = "/api/reports/export-word";
+    const params = new URLSearchParams();
+
+    if (selectedDate) {
+        params.append("selected_date", selectedDate);
+    }
+
+    if (selectedHour !== null) {
+        params.append("selected_hour", selectedHour);
+    }
+
+    const query = params.toString();
+    if (query) {
+        url += "?" + query;
+    }
+
+    window.location.href = url;
+}
+        function safe(v) {
+            return v ?? "—";
+        }
+
+        function fmtDateTime(v) {
+            if (!v) return "—";
+            const d = new Date(v);
+            if (Number.isNaN(d.getTime())) return v;
+            return d.toLocaleString("ru-RU");
+        }
+        function fmtHumidity(v) {
+            if (v === null || v === undefined) return "—";
+            return Math.round(v);
+        }
+
+        function fmtPressure(v) {
+            if (v === null || v === undefined) return "—";
+            return (v / 100).toFixed(2);
+        }
+        function fmtWind(dir, speed) {
+            const hasDir = dir !== null && dir !== undefined;
+            const hasSpeed = speed !== null && speed !== undefined;
+            if (!hasDir && !hasSpeed) return "—";
+            return `${hasDir ? dir : "—"} / ${hasSpeed ? speed : "—"}`;
+        }
+
+        async function loadAvailableDates() {
+            const res = await fetch("/api/available-dates");
+            const data = await res.json();
+
+            const input = document.getElementById("date-picker");
+            if (data.latest) {
+                input.value = data.latest;
+            }
+
+            await loadAvailableHours();
+        }
+
+        async function loadAvailableHours() {
+            const selectedDate = document.getElementById("date-picker").value;
+            const res = await fetch(`/api/available-hours?selected_date=${encodeURIComponent(selectedDate)}`);
+            const data = await res.json();
+
+            const container = document.getElementById("hour-buttons");
+            container.innerHTML = "";
+
+            selectedHour = null;
+
+            for (const item of data.items) {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.textContent = item.label;
+                btn.className = "hour-btn";
+
+                if (!item.available) {
+                    btn.classList.add("disabled");
+                    btn.disabled = true;
+                } else if (selectedHour === null) {
+                    selectedHour = item.hour;
+                    btn.classList.add("active");
+                }
+
+                btn.onclick = () => {
+                    if (!item.available) return;
+
+                    selectedHour = item.hour;
+
+                    document.querySelectorAll(".hour-btn").forEach(x => x.classList.remove("active"));
+                    btn.classList.add("active");
+                };
+
+                container.appendChild(btn);
+            }
+        }
+
+        async function loadReports() {
+            const selectedDate = document.getElementById("date-picker").value;
+
+            let url = "/api/reports/by-date-hour";
+            if (selectedDate && selectedHour !== null) {
+                url += `?selected_date=${encodeURIComponent(selectedDate)}&selected_hour=${selectedHour}`;
+            }
+
+            const res = await fetch(url);
+            const data = await res.json();
+
+            document.getElementById("caption").textContent =
+                data.selected_datetime
+                    ? `Данные за ${fmtDateTime(data.selected_datetime)}`
+                    : "Нет данных";
+
+            const tbody = document.getElementById("tbody");
+            tbody.innerHTML = "";
+
+            for (const row of data.rows) {
+                const tr = document.createElement("tr");
+                tr.innerHTML = `
+                    <td>${safe(row.station_name ?? row.station_code)}</td>
+                    <td>${safe(row.air_temperature)}</td>
+                    <td>${safe(row.minimum_temperature)}</td>
+                    <td>${safe(row.maximum_temperature)}</td>
+                    <td>${safe(row.dewpoint_temperature)}</td>
+                 <td>${fmtHumidity(row.relative_humidity)}</td>
+<td>${fmtPressure(row.station_pressure ?? row.sea_level_pressure)}</td>
+                    <td>${fmtWind(row.wind_direction, row.wind_speed)}</td>
+                    <td>${safe(row.cloud_cover)}</td>
+                    <td>${safe(row.precipitation_24h)}</td>
+                    <td>${safe(row.snow_depth)}</td>
+                    <td class="${row.status === "ok" ? "ok" : "error"}">${safe(row.status)}</td>
+                    <td><button onclick="loadDetails(${row.id})">Подробнее</button></td>
+                `;
+                tbody.appendChild(tr);
+            }
+
+            if (data.rows.length === 0) {
+                const tr = document.createElement("tr");
+                tr.innerHTML = `<td colspan="13" class="empty">Записей нет</td>`;
+                tbody.appendChild(tr);
+            }
+        }
+
+        async function loadDetails(reportId) {
+            const summary = document.getElementById("details-summary");
+            const content = document.getElementById("details-content");
+
+            summary.textContent = "Загрузка...";
+            summary.style.display = "block";
+            content.style.display = "none";
+
+            const res = await fetch(`/api/reports/${reportId}`);
+            const row = await res.json();
+
+            document.getElementById("d-id").textContent = safe(row.id);
+            document.getElementById("d-station").textContent =
+                row.station_name ? `${row.station_name} (${row.station_code})` : safe(row.station_code);
+            document.getElementById("d-observation").textContent = fmtDateTime(row.observation_datetime);
+            document.getElementById("d-status").textContent = safe(row.status);
+            document.getElementById("d-error").textContent = safe(row.error);
+            document.getElementById("d-raw").textContent = row.raw_synop ?? "";
+            document.getElementById("d-json").textContent = JSON.stringify(row.decoded_json ?? {}, null, 2);
+
+            summary.style.display = "none";
+            content.style.display = "block";
+        }
+
+        document.getElementById("date-picker").addEventListener("change", async () => {
+            await loadAvailableHours();
+            await loadReports();
+        });
+
+        async function init() {
+            await loadAvailableDates();
+            await loadReports();
+        }
+
+        init();
+    </script>
+</body>
+</html>
