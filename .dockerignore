@@ -1,0 +1,15 @@
+.git
+.gitignore
+.env
+.vscode
+.idea
+venv
+env
+.venv
+__pycache__
+**/__pycache__
+*.pyc
+test_ftp_data
+docker-compose.yml
+Dockerfile
+fake_ftp_server.py

@@ -1,0 +1,37 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: meteo1
+      POSTGRES_USER: meteo_user
+      POSTGRES_PASSWORD: meteo_pass
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U meteo_user -d meteo1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg2://meteo_user:meteo_pass@db:5432/meteo1
+      WATCH_DIR: /code/test_ftp_data
+      WATCH_INTERVAL: "10"
+      WATCH_MIN_FILE_AGE: "5"
+      WATCH_EXTENSIONS: ".txt"
+    ports:
+      # публикуется на всех интерфейсах хоста: http://<IP устройства>:8000
+      - "${APP_PORT:-8000}:8000"
+    volumes:
+      # папка на хосте, куда поступают данные; файлы удаляются после обработки
+      - ${WATCH_HOST_DIR:-./test_ftp_data}:/code/test_ftp_data
+
+volumes:
+  pgdata:
