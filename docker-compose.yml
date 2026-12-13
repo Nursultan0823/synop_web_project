@@ -25,7 +25,8 @@ services:
       WATCH_DIR: /code/test_ftp_data
       WATCH_INTERVAL: "10"
       WATCH_MIN_FILE_AGE: "5"
-      WATCH_EXTENSIONS: ".txt"
+      # какие файлы обрабатывать: пусто — все файлы, или список через запятую, например ".txt,.dat"
+      WATCH_EXTENSIONS: ""
     ports:
       # публикуется на всех интерфейсах хоста: http://<IP устройства>:8000
       - "${APP_PORT:-8000}:8000"

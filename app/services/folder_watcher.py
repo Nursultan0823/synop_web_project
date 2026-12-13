@@ -29,7 +29,7 @@ class FolderWatcherService:
         watch_dir: Path,
         interval_seconds: float = 10,
         min_file_age: float = 5,
-        extensions: tuple[str, ...] = (".txt",),
+        extensions: tuple[str, ...] = (),
     ):
         self.watch_dir = Path(watch_dir)
         self.failed_dir = self.watch_dir / "failed"

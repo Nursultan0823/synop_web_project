@@ -24,5 +24,5 @@ WATCH_INTERVAL = float(os.getenv("WATCH_INTERVAL", "10"))
 WATCH_MIN_FILE_AGE = float(os.getenv("WATCH_MIN_FILE_AGE", "5"))
 # Какие файлы обрабатывать, через запятую. Пустое значение — все файлы.
 WATCH_EXTENSIONS = tuple(
-    ext.strip() for ext in os.getenv("WATCH_EXTENSIONS", ".txt").split(",") if ext.strip()
+    ext.strip() for ext in os.getenv("WATCH_EXTENSIONS", "").split(",") if ext.strip()
 )
